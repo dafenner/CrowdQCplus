@@ -48,8 +48,11 @@ neighbour is left out of the calculations. Default: TRUE}
 \item{max_elev_diff}{Maximum allowed elevation difference in meters between 
 the station that is checked and each neighbour within 'radius'. Default: 100 m.}
 
-\item{keep_isolated}{Set to TRUE if isolated stations (with less buddies than 
-'n_buddies') should be kept (m5 = TRUE) or removed (m5 = FALSE). Default: FALSE.}
+\item{keep_isolated}{Set to TRUE if isolated stations (with less buddies than
+'n_buddies') should be kept (m5 = TRUE) or removed (m5 = FALSE). If TRUE,
+values of non-isolated stations are also kept at time steps where fewer
+than 'n_buddies' buddies have valid data, since no buddy check can be
+performed then. Default: FALSE.}
 
 \item{quiet}{Suppress messages by CrowdQC+. Default: FALSE}
 }
@@ -66,8 +69,9 @@ A minimum number of buddies within the radius has to be present for the
 calculations, thus this filter also flags isolated stations. Set 
 'keep_isolated' = TRUE if you want to keep the isolated stations.
 In addition to flag variable 'm5' another variable 'isolated' is added to the
-data.table with FALSE and TRUE, if stations have >='n_buddies' within 'radius' 
-or not, respectively.
+data.table with FALSE and TRUE, if stations have >='n_buddies' within 'radius'
+or not, respectively. 'isolated' is also TRUE at time steps where fewer than
+'n_buddies' buddies within 'radius' have valid data.
 }
 \examples{
 data(cqcp_cws_data)

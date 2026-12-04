@@ -1,15 +1,15 @@
 Package: CrowdQCplus
 Type: Package
 Title: Enhanced quality control for crowdsourced data from citizen weather stations
-Version: 1.1.2
-Date: 2026-04-29
-Author: Daniel Fenner, Tom Grassmann, Benjamin Bechtel, Matthias Demuzere, Jonas Kittner, Fred Meier
+Version: 1.2
+Date: 2026-12-04
+Author: Daniel Fenner, Jonas Kittner, Tom Grassmann, Benjamin Bechtel, Matthias Demuzere, Fred Meier
 Authors@R: c(
     person("Daniel", "Fenner", email = "d.fenner@tu-berlin.de", role = c("aut", "cre")),
+    person("Jonas", "Kittner", role = "aut"),
     person("Tom", "Grassmann", role = "aut"),
     person("Benjamin", "Bechtel", role = "aut"),
     person("Matthias", "Demuzere", role = "aut"),
-    person("Jonas", "Kittner", role = "aut"),
     person("Fred", "Meier", role = "aut"))
 Maintainer: Daniel Fenner <d.fenner@tu-berlin.de>
 Description: This package performs a quality control (QC) and filters suspicious data from citizen weather stations (CWS). It was originally designed for and tested with hourly air-temperature data but should work with other near-normally distributed data. It is based on the package 'CrowdQC' but offers several additions and improvements.
@@ -24,4 +24,4 @@ Depends: R (>= 3.5.0)
 Imports: data.table, methods, stats, robustbase, lubridate, terra, geodata
 Suggests: testthat
 NeedsCompilation: no
-Packaged: 2026-04-29 09:30 UTC; dafenner
+Packaged: 2026-12-04 14:30 UTC; dafenner
