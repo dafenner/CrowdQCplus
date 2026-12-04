@@ -168,10 +168,11 @@ cqcp_add_episode <- function(data, duration, quiet = FALSE){
 #' @return TRUE if correlation for the given month is higher than cutOff, FALSE
 #'   otherwise
 cqcp_cor_timespan <- function(x, y, t, cutOff, timespan = "month"){
-  if(length(x) != length(y[get(timespan) == t,]$med)){
+  y_med <- y$med[which(y[[timespan]] == t)]
+  if(length(x) != length(y_med)){
     stop("[CrowdQC+] Dimensions are off, are you sure your data set contain an NaN value for each p_id at each missing time step?")
   }
-  c <- suppressWarnings(cor(x, y[get(timespan) == t,]$med, use="pairwise.complete.obs")) #suppress warning if no pairwise complete obs exists, just return FALSE
+  c <- suppressWarnings(cor(x, y_med, use="pairwise.complete.obs")) #suppress warning if no pairwise complete obs exists, just return FALSE
   if(is.na(c)){
     return(F) #treat NA as no correlation
   }
@@ -333,8 +334,9 @@ cqcp_m4 <- function(data, cutOff = 0.9, complete = FALSE, duration = NULL,
 #' calculations, thus this filter also flags isolated stations. Set 
 #' 'keep_isolated' = TRUE if you want to keep the isolated stations.
 #' In addition to flag variable 'm5' another variable 'isolated' is added to the
-#' data.table with FALSE and TRUE, if stations have >='n_buddies' within 'radius' 
-#' or not, respectively.
+#' data.table with FALSE and TRUE, if stations have >='n_buddies' within 'radius'
+#' or not, respectively. 'isolated' is also TRUE at time steps where fewer than
+#' 'n_buddies' buddies within 'radius' have valid data.
 #'
 #' @param data data.table object as returned by cqcp_m4
 #' @param radius A radius in meter around each station to check for neighbours.
@@ -358,8 +360,11 @@ cqcp_m4 <- function(data, cutOff = 0.9, complete = FALSE, duration = NULL,
 #'   neighbour is left out of the calculations. Default: TRUE
 #' @param max_elev_diff Maximum allowed elevation difference in meters between 
 #'   the station that is checked and each neighbour within 'radius'. Default: 100 m.
-#' @param keep_isolated Set to TRUE if isolated stations (with less buddies than 
-#'  'n_buddies') should be kept (m5 = TRUE) or removed (m5 = FALSE). Default: FALSE.
+#' @param keep_isolated Set to TRUE if isolated stations (with less buddies than
+#'  'n_buddies') should be kept (m5 = TRUE) or removed (m5 = FALSE). If TRUE,
+#'  values of non-isolated stations are also kept at time steps where fewer
+#'  than 'n_buddies' buddies have valid data, since no buddy check can be
+#'  performed then. Default: FALSE.
 #' @param quiet Suppress messages by CrowdQC+. Default: FALSE
 #'
 #' @return data.table
@@ -422,8 +427,9 @@ cqcp_m5 <- function(data, radius = 3000, n_buddies = 5, alpha = 0.1,
     buddies <- uni_p[which(uni_p != i)] # remove station itself
     
     if(check_elevation) {
-      valid_loc <- loc[.(buddies)][, z_diff := abs(z - loc[.(i)]$z)]
-      buddies <- valid_loc[z_diff <= max_elev_diff]$p_id
+      if(!has_z) stop("[CrowdQC+] 'check_elevation = TRUE' requires a column 'z'.")
+      z_diff <- abs(loc$z[match(buddies, loc$p_id)] - loc$z[match(i, loc$p_id)])
+      buddies <- buddies[which(z_diff <= max_elev_diff)]
     }
 
     if(length(buddies) < n_buddies) {
@@ -435,9 +441,14 @@ cqcp_m5 <- function(data, radius = 3000, n_buddies = 5, alpha = 0.1,
     if(data[.(i), sum(m4 == FALSE) == .N]) next # only FALSE at QC level m4
     
     # computation of statistics for buddies
-    rad_v <- data[.(buddies), .(median = median(rem_ta, na.rm = T), qn = cqcp_Qnr(rem_ta),
-                                val = sum(!is.na(rem_ta)) >= n_buddies, 
-                                df = sum(!is.nan(rem_ta))-2), by = time]
+    bud <- data[.(buddies), .(time, rem_ta, nna = !is.na(rem_ta), nnan = !is.nan(rem_ta))]
+    rad_v <- bud[, .(median = median(rem_ta, na.rm = T), val = sum(nna), df = sum(nnan)), by = time]
+    rad_v[, `:=`(val = val >= n_buddies, df = df - 2, qn = NA_real_)]
+    # only compute expensive Qn where it can affect m5
+    need <- which(rad_v$val & data[.(i), m4])
+    if(length(need)) {
+      rad_v[need, qn := bud[time %in% rad_v$time[need], cqcp_Qnr(rem_ta), by = time]$V1]
+    }
     data[.(i), c("median", "qn", "val_rad", "df") := as.list(rad_v[, c("median", "qn", "val", "df")])]
   
   }
@@ -445,8 +456,16 @@ cqcp_m5 <- function(data, radius = 3000, n_buddies = 5, alpha = 0.1,
   # set flag values
   if(cqcp_has_column(data, column = "median")) {
     data[, z_rad := abs((rem_ta - median)/qn)]
+    # if there are too few buddies with valid data at a time step (val_rad == FALSE),
+    # the buddy check cannot be performed at that time step; treat it like an isolated
+    # station so that the value is kept (m5 = m4) when keep_isolated = TRUE
+    data[val_rad == FALSE, isolated := TRUE]
     if(keep_isolated) {
-      data[isolated == FALSE, m5 := m4 & val_rad & z_rad < suppressWarnings(abs(qt(alpha/2., df)))] # suppressWarnings, just return NaN
+      # only look into stations that are NOT isolated by default
+      # we only touch the ones that are NOT isolated the other were already set to the
+      # value of m4.
+      # m4 has to be TRUE and the z-score must be smaller than the critical value
+      data[isolated == FALSE, m5 := m4 & z_rad < suppressWarnings(abs(qt(alpha/2., df)))]
     } else {
       data[, m5 := m4 & val_rad & z_rad < suppressWarnings(abs(qt(alpha/2., df)))] # suppressWarnings, just return NaN
     }
