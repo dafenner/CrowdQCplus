@@ -435,7 +435,11 @@ cqcp_add_dem_height <- function(data, file = NULL, raster = NULL,
 #' CrowdQC+ (as CrowdQC) requires that all stations in the data.table have the 
 #' same length and the same temporal resolution. Missing times are set to NaN.
 #' This can be done using cqcp_padding. Currently, time stamps are rounded and
-#' no interpolation is carried out to the data itself.
+#' no interpolation is carried out to the data itself. Columns with a single
+#' value per station (e.g. 'lon', 'lat', 'z') are filled into padded time steps;
+#' all other columns keep their values per time step and are NaN in padded time
+#' steps. If there are several values per time step and p_id, 'ta' is averaged
+#' and the first instance of all other columns is kept.
 #'
 #' @param data data.table with at least columns 'p_id', 'time, 'ta' 
 #' @param resolution Temporal resolution as supported by lubridate. Default: '1 hour'
@@ -493,13 +497,21 @@ cqcp_padding <- function(data, resolution = "1 hour", rounding_method = "nearest
   columns <- colnames(in_data)
   columns <- columns[which(columns != "p_id" & columns != "time" & columns != "ta")]
 
+  # Split columns into station-level metadata (a single value per station,
+  # e.g. lon, lat, z), which is filled into padded time steps, and
+  # time-varying columns (e.g. humidity), which keep their value per time step
+  # and are NA for padded time steps.
+  n_unique <- in_data[, lapply(.SD, uniqueN, na.rm = TRUE), .SDcols = columns, by = p_id]
+  is_static <- vapply(columns, function(col) all(n_unique[[col]] <= 1), logical(1))
+  static_cols <- columns[is_static]
+  varying_cols <- columns[!is_static]
   # Get unique stations and create new "big" data.table
-  info <- in_data[, .SD[1], .SDcols = columns, by = p_id]
-  full_d <- data.table(expand.grid(p_id = info$p_id, time = full_time))
+  full_d <- CJ(p_id = unique(in_data$p_id), time = full_time)
+  info <- in_data[, lapply(.SD, function(x) x[!is.na(x)][1L]), .SDcols = static_cols, by = p_id]
   
   # Merge tables
   data_full <- merge(full_d, info, all.x = T, by = "p_id")
-  columns2 <- c("p_id", "time", "ta")
+  columns2 <- c("p_id", "time", varying_cols, "ta")
   data_pp <- merge(data_full, in_data[, ..columns2], all.x = T, by = c("p_id", "time"))
   
   setkey(data_pp, p_id, time)
